@@ -8,10 +8,30 @@ class $modify(MyProfilePage, ProfilePage) {
     struct Fields {
         // make ship/jetpack toggle
         bool hasLoaded = false;
+        CCObject* origShipTarget = nullptr;
+        SEL_MenuHandler origShipSel = nullptr;
     };
 
-    void toggleShip(CCObject* sender) {
-        ProfilePage::toggleShip(sender);
+    struct SDIMenuItemAccess : CCMenuItem {
+        static CCObject* target(CCMenuItem* i) { return static_cast<SDIMenuItemAccess*>(i)->m_pListener; }
+        static SEL_MenuHandler sel(CCMenuItem* i) { return static_cast<SDIMenuItemAccess*>(i)->m_pfnSelector; }
+    };
+
+    // ProfilePage::toggleShip is not bound for 2.2091, so wrap the button's selector instead
+    void sdiHookShipButton() {
+        auto menu = m_mainLayer->getChildByID("player-menu");
+        if (!menu) return;
+        auto btn = typeinfo_cast<CCMenuItem*>(menu->getChildByID("player-ship"));
+        if (!btn) return;
+        if (SDIMenuItemAccess::sel(btn) == menu_selector(MyProfilePage::sdiToggleShip)) return;
+        m_fields->origShipTarget = SDIMenuItemAccess::target(btn);
+        m_fields->origShipSel = SDIMenuItemAccess::sel(btn);
+        btn->setTarget(this, menu_selector(MyProfilePage::sdiToggleShip));
+    }
+
+    void sdiToggleShip(CCObject* sender) {
+        if (m_fields->origShipTarget && m_fields->origShipSel)
+            (m_fields->origShipTarget->*(m_fields->origShipSel))(sender);
 
         auto ship = static_cast<SimplePlayer*>(static_cast<CCMenuItemSprite*>(sender)->getNormalImage());
         auto GM = GameManager::get();
@@ -220,6 +240,7 @@ class $modify(MyProfilePage, ProfilePage) {
 
     void loadPageFromUserInfo(GJUserScore* p0){
         ProfilePage::loadPageFromUserInfo(p0);
+        sdiHookShipButton();
 
         SDI_SET_VALUE(bool, "2pselected", false);
         auto GM = GameManager::get();
